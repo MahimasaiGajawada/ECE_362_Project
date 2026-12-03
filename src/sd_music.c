@@ -8,10 +8,10 @@
 
 /*******************************************************************/
 
-#define SD_MISO 16
-#define SD_CS   17
-#define SD_SCK  18
-#define SD_MOSI 19
+#define SD_MISO 24
+#define SD_CS   25
+#define SD_SCK  30
+#define SD_MOSI 27
 
 extern spi_inst_t *sd;
 
