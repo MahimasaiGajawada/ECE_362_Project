@@ -212,20 +212,29 @@ int open_music(void) {
         return -1;
     }
 
+    printf("Mounting SD card...\n");
+
     result = f_mount(&music_fs, "", 1);
 
     if (result != FR_OK) {
+        printf("Mount failed: %d\n", result);
         return -1;
     }
+
+    printf("SD card mounted successfully!\n");
 
     result = f_open(&music_file, "song.WAV", FA_READ);
 
     if (result != FR_OK) {
+        printf("File open failed: %d\n", result);
         f_mount(NULL, "", 0);
         return -1;
     }
 
+    printf("song.WAV found!\n");
+
     if (read_wav_header(&music_file) != 0) {
+        printf("Invalid WAV header!\n");
         f_close(&music_file);
         f_mount(NULL, "", 0);
         return -1;
