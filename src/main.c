@@ -29,6 +29,16 @@
 #include "sd_music.h"
 #include "led.h"
 #include "spi_bus.h"
+#include <stdatomic.h>
+#include <string.h>
+#include "pico/mutex.h"
+
+#define VIS_SAMPLES 512
+
+auto_init_mutex(vis_mutex);
+
+static int16_t vis_audio[VIS_SAMPLES];
+static uint32_t vis_rate = 44100;
 
 
 /******************************************/
@@ -60,6 +70,7 @@
 #define WAVE_Y_OFFSET 48
 
 uint16_t wave_buffer[WAVE_HEIGHT][SCREEN_WIDTH];
+static atomic_bool music_playing = false;
 
 /******************************************/
 // AUDIO PLAYBACK STAGES (CORE 0)
@@ -82,36 +93,88 @@ static void stage2_pcm(void)
  * Stage 3: play song.WAV from the SD card (sd_music.c), with the LED meter.
  * sd_music gives interleaved 16-bit samples; the audio player wants mono.
  * ------------------------------------------------------------------------ */
-static size_t wav_read_cb(int16_t *dst, size_t max, void *ctx)
+
+static size_t wav_read_cb(int16_t *dst,
+                          size_t max, void *ctx)
 {
     (void)ctx;
-    static int16_t raw[1024];                 /* room for 512 stereo frames */
+
+    static int16_t raw[1024];
+
     uint16_t ch = get_channels();
     size_t want = max * ch;
-    if (want > sizeof raw / sizeof raw[0]) want = sizeof raw / sizeof raw[0];
-    want -= want % ch;                        /* whole frames only */
+
+    if (want > sizeof raw / sizeof raw[0])
+        want = sizeof raw / sizeof raw[0];
+
+    want -= want % ch;
 
     int got = read_music(raw, (UINT)want);
-    if (got <= 0) return 0;                   /* end of song or read error */
 
-    update_led_audio(raw, (uint32_t)got);     /* LED volume meter */
-    return audio_convert_to_mono16((const uint8_t *)raw, (size_t)got * 2,
-                                   ch, 16, dst);
+    if (got <= 0)
+        return 0;
+
+    // Update LEDs using real audio
+    update_led_audio(raw, (uint32_t)got);
+
+    // Convert stereo to mono
+    size_t n = audio_convert_to_mono16(
+        (const uint8_t *)raw,
+        (size_t)got * 2,
+        ch, 16, dst
+    );
+
+    // Share audio samples with LCD
+    size_t copy_n = n;
+
+    if (copy_n > VIS_SAMPLES)
+        copy_n = VIS_SAMPLES;
+
+    mutex_enter_blocking(&vis_mutex);
+
+    memcpy(vis_audio, dst,
+           copy_n * sizeof(int16_t));
+
+    for (size_t i = copy_n; i < VIS_SAMPLES; i++)
+        vis_audio[i] = 0;
+
+    vis_rate = get_sample_rate();
+
+    mutex_exit(&vis_mutex);
+
+    return n;
 }
+
+
 
 static void stage3_wav(void)
 {
     if (open_music() != 0) {
-        printf("Failed to open song.WAV (is the SD card in, and is the file 16-bit PCM?)\n");
+        printf("Failed to open song.WAV\n");
         return;
     }
+
     printf("Stage 3: song.WAV (%lu Hz, %u ch)\n",
-           (unsigned long)get_sample_rate(), get_channels());
-    audio_player_play_stream(get_sample_rate(), wav_read_cb, NULL);
+           (unsigned long)get_sample_rate(),
+           get_channels());
+
+    // Start LCD animation
+    atomic_store(&music_playing, true);
+
+    // Play music and update LEDs
+    audio_player_play_stream(get_sample_rate(),
+                             wav_read_cb, NULL);
+
+    // Stop LCD animation
+    atomic_store(&music_playing, false);
+
     close_music();
     clear_led();
-    printf("underruns: %lu (0 = no skipping)\n", (unsigned long)audio_pwm_underruns());
+
+    printf("underruns: %lu (0 = no skipping)\n",
+           (unsigned long)audio_pwm_underruns());
 }
+
 
 /******************************************/
 // SPI LCD INITIALIZATION (CORE 1)
@@ -192,65 +255,85 @@ static void draw_line(int x0, int y0,
 /******************************************/
 // MOCK AUDIO DATA
 
-// Generate continuously moving waveform samples
+
+static int16_t lcd_audio[VIS_SAMPLES];
+static uint32_t lcd_rate = 44100;
+
+// Get a safe copy of the latest audio samples
+static void get_visual_audio(void)
+{
+    mutex_enter_blocking(&vis_mutex);
+
+    memcpy(lcd_audio, vis_audio,
+           sizeof(lcd_audio));
+
+    lcd_rate = vis_rate;
+
+    mutex_exit(&vis_mutex);
+}
+
+// Generate waveform from actual music
 static void generate_waveform(float samples[])
 {
-    static float phase = 0.0f;
-
     for (int i = 0; i < WAVE_SAMPLES; i++) {
-        float t = (float)i / WAVE_SAMPLES;
 
-        float wave1 = sinf(2 * PI * 3.0f * t + phase);
-        float wave2 = sinf(2 * PI * 8.0f * t + phase * 1.5f);
-        float wave3 = sinf(2 * PI * 15.0f * t + phase * 0.7f);
+        int index = i * VIS_SAMPLES / WAVE_SAMPLES;
 
-        float modulation =
-            0.65f + 0.25f * sinf(phase * 0.3f);
-
-        samples[i] = modulation *
-            (0.45f * wave1 +
-             0.30f * wave2 +
-             0.20f * wave3);
+        samples[i] = lcd_audio[index] / 32768.0f;
     }
-
-    phase += 0.20f;
 }
 
-// Generate continuously changing frequency bars
+// Generate frequency bars from actual music
 static void generate_bands(float bands[])
 {
-    static float phase = 0.0f;
+    for (int b = 0; b < NUM_BANDS; b++) {
 
-    for (int i = 0; i < NUM_BANDS; i++) {
-        float peak1 =
-            expf(-powf((i - (8 + 5 * sinf(phase))) / 4.0f, 2));
+        // Frequencies from bass to treble
+        float freq = 80.0f *
+            powf(125.0f,
+                 (float)b / (NUM_BANDS - 1));
 
-        float peak2 =
-            expf(-powf((i - (19 + 4 * sinf(phase * 0.7f))) / 5.0f, 2));
+        float target = 0.0f;
 
-        float peak3 =
-            expf(-powf((i - (27 + 2 * sinf(phase * 1.3f))) / 3.0f, 2));
+        if (freq < lcd_rate / 2.0f) {
 
-        float movement =
-            0.25f * (0.5f + 0.5f *
-            sinf(phase * 2.0f + i * 0.8f));
+            float omega = 2.0f * PI *
+                          freq / lcd_rate;
 
-        float target =
-            0.65f * peak1 +
-            0.55f * peak2 +
-            0.70f * peak3 +
-            movement;
+            float coeff = 2.0f * cosf(omega);
 
-        if (target > 1.0f)
-            target = 1.0f;
+            float s1 = 0.0f;
+            float s2 = 0.0f;
 
-        bands[i] =
-            bands[i] * 0.65f +
-            target * 0.35f;
+            for (int i = 0; i < VIS_SAMPLES; i++) {
+
+                float sample =
+                    lcd_audio[i] / 32768.0f;
+
+                float s0 = sample +
+                           coeff * s1 - s2;
+
+                s2 = s1;
+                s1 = s0;
+            }
+
+            float power = s1 * s1 + s2 * s2
+                          - coeff * s1 * s2;
+
+            target = 8.0f *
+                sqrtf(fmaxf(power, 0.0f))
+                / VIS_SAMPLES;
+
+            if (target > 1.0f)
+                target = 1.0f;
+        }
+
+        // Smooth the movement of the bars
+        bands[b] = bands[b] * 0.4f
+                 + target * 0.6f;
     }
-
-    phase += 0.15f;
 }
+
 
 /******************************************/
 // DRAW LINE INSIDE WAVEFORM BUFFER
@@ -425,18 +508,17 @@ static void core1_lcd_main(void)
     draw_line(0, 290, 239, 290, WHITE);
 
     while (true) {
-        // Generate a new waveform at the beginning
-        // of each complete sweep.
-        if (wave_x == 0) {
+
+        if (atomic_load(&music_playing)) {
+
+            get_visual_audio();
+
             generate_waveform(waveform);
+            draw_waveform_step(waveform, &wave_x);
+
+            generate_bands(bands);
+            draw_frequency_bars(bands);
         }
-
-        // Update waveform display.
-        draw_waveform_step(waveform, &wave_x);
-
-        // Generate and update frequency bars.
-        generate_bands(bands);
-        draw_frequency_bars(bands);
 
         sleep_ms(33);
     }

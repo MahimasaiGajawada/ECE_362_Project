@@ -202,6 +202,7 @@ DSTATUS disk_status (
     enable_sdcard();
     if (sdcard_cmd(58, 0x00000000, 0x01) == 0) {
         sdcard_r3();
+        disable_sdcard();
         return RES_OK;
     }
     disable_sdcard();
