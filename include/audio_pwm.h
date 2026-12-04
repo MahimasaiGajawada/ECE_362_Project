@@ -27,7 +27,7 @@
 
 /* PWM slice used only as the sample-rate timer. Must NOT be the slice that
  * AUDIO_PWM_GPIO uses, and no teammate should be using it for a pin.
- * Default: the last slice (11 on RP2350, 7 on RP2040). */
+ * Default: the last slice */
 #ifndef AUDIO_TIMER_SLICE
 #define AUDIO_TIMER_SLICE (NUM_PWM_SLICES - 1)
 #endif
