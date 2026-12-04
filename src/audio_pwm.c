@@ -1,6 +1,5 @@
 /*
- * audio_pwm.c  -  Simple PWM audio output (Pitch Perfect, checkoff version)
- * See audio_pwm.h for how it works.
+ * audio_pwm.c
  */
 #include "audio_pwm.h"
 
@@ -20,7 +19,7 @@ static volatile uint32_t s_head;
 static volatile uint32_t s_tail;
 static volatile uint32_t s_underruns;
 
-/* ---------------- sample interrupt: runs once per audio sample ---------------- */
+/* sample interrupt: runs once per audio sample */
 static void audio_sample_isr(void)
 {
     if (!(pwm_get_irq_status_mask() & (1u << AUDIO_TIMER_SLICE))) return;  /* not ours */
@@ -36,7 +35,7 @@ static void audio_sample_isr(void)
     }
 }
 
-/* ---------------- setup ---------------- */
+/* setup */
 uint32_t audio_pwm_set_sample_rate(uint32_t rate)
 {
     if (rate < 4000)  rate = 4000;
@@ -71,7 +70,7 @@ bool audio_pwm_init(uint32_t sample_rate_hz)
     pwm_config_set_wrap(&c, AUDIO_PWM_WRAP);
     pwm_init(s_audio_slice, &c, true);
 
-    /* Anti-pop: rise slowly from 0 V to the silence level (1.65 V) over ~200 ms. */
+    /* Anti-pop: rise slowly from 0 V to the silence level (1.65 V) over 200 ms. */
     for (uint32_t lvl = 0; lvl <= AUDIO_PWM_MIDPOINT; lvl++) {
         pwm_set_chan_level(s_audio_slice, s_audio_chan, (uint16_t)lvl);
         sleep_us(200000 / AUDIO_PWM_MIDPOINT);
@@ -91,7 +90,7 @@ bool audio_pwm_init(uint32_t sample_rate_hz)
     return true;
 }
 
-/* ---------------- feeding samples ---------------- */
+/* feeding samples */
 void audio_pwm_write_sample(int16_t sample)
 {
     while (s_head - s_tail >= AUDIO_FIFO_SIZE) tight_loop_contents();  /* FIFO full: wait */

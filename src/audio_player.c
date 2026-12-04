@@ -1,5 +1,5 @@
 /*
- * audio_player.c  -  Simple playback functions for the 3 checkoff stages
+ * audio_player.c
  */
 #include "audio_player.h"
 #include "audio_pwm.h"
@@ -20,14 +20,14 @@ bool audio_player_init(void)
 }
 
 /* After a sound ends, go back to the silence level so the next sound
- * doesn't start with a jump (click). */
+ * doesn't start with a jump */
 static void end_with_silence(void)
 {
     audio_pwm_write_sample(0);
     audio_pwm_wait_done();
 }
 
-/* ---------------- Stage 1: generated sine wave ---------------- */
+/* Stage 1: generated sine wave */
 void audio_player_play_tone(uint32_t freq_hz, uint32_t duration_ms, int16_t amplitude)
 {
     uint32_t rate = audio_pwm_set_sample_rate(22050);
@@ -46,7 +46,7 @@ void audio_player_play_tone(uint32_t freq_hz, uint32_t duration_ms, int16_t ampl
     end_with_silence();
 }
 
-/* ---------------- Stage 2: PCM array ---------------- */
+/* Stage 2: PCM array */
 void audio_player_play_pcm(const int16_t *samples, size_t count, uint32_t sample_rate)
 {
     audio_pwm_set_sample_rate(sample_rate);
@@ -54,7 +54,7 @@ void audio_player_play_pcm(const int16_t *samples, size_t count, uint32_t sample
     end_with_silence();
 }
 
-/* ---------------- Stage 3: WAV reader stream ---------------- */
+/* Stage 3: WAV reader stream */
 void audio_player_play_stream(uint32_t sample_rate, audio_read_fn read, void *ctx)
 {
     static int16_t buf[512];

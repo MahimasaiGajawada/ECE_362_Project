@@ -1,5 +1,5 @@
 /*
- * main.c  -  Combined Pitch Perfect Audio Output & TFT LCD Visualizer
+ * main.c
  *
  * Core 0 (Audio & Serial Control):
  *   On power-up it plays:
@@ -200,7 +200,6 @@ static void init_spi_lcd(void)
     // the SD card; the LCD's speed (24 MHz) is applied when it takes the bus.
 }
 
-/******************************************/
 // DRAWING HELPER FUNCTIONS
 
 // Draw a filled rectangle
@@ -252,9 +251,7 @@ static void draw_line(int x0, int y0,
     }
 }
 
-/******************************************/
 // MOCK AUDIO DATA
-
 
 static int16_t lcd_audio[VIS_SAMPLES];
 static uint32_t lcd_rate = 44100;
@@ -334,8 +331,6 @@ static void generate_bands(float bands[])
     }
 }
 
-
-/******************************************/
 // DRAW LINE INSIDE WAVEFORM BUFFER
 
 void draw_buffer_line(int x0, int y0, int x1, int y1)
@@ -371,7 +366,6 @@ void draw_buffer_line(int x0, int y0, int x1, int y1)
     }
 }
 
-/******************************************/
 // DRAW WAVEFORM
 
 static void draw_waveform_step(float samples[], int *wave_x)
@@ -427,7 +421,6 @@ static void draw_waveform_step(float samples[], int *wave_x)
     }
 }
 
-/******************************************/
 // DRAW 32 FREQUENCY BARS
 
 static void draw_frequency_bars(float bands[])
@@ -489,7 +482,6 @@ static void draw_frequency_bars(float bands[])
     }
 }
 
-/******************************************/
 // CORE 1 ENTRY: LCD VISUALIZER LOOP
 
 static void core1_lcd_main(void)
@@ -524,7 +516,6 @@ static void core1_lcd_main(void)
     }
 }
 
-/******************************************/
 // CORE 0 ENTRY: AUDIO & SERIAL MENU
 
 int main(void)

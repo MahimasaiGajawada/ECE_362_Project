@@ -1,5 +1,5 @@
 /*
- * audio_pwm.h  -  Simple PWM audio output (Pitch Perfect, checkoff version)
+ * audio_pwm.h
  *
  * How it works
  *   1. AUDIO SLICE: the PWM pin toggles very fast (clk_sys / 1024, about 146 kHz
@@ -9,11 +9,10 @@
  *      timer. It wraps exactly once per audio sample (e.g. 22050 times per
  *      second) and fires an interrupt. The interrupt takes the next sample
  *      from a small FIFO and writes it to the audio slice's duty cycle.
- *   3. Your code pushes samples into the FIFO with audio_pwm_write().
+ *   3. Code pushes samples into the FIFO with audio_pwm_write().
  *      If the FIFO is full, audio_pwm_write() waits. If it is empty, the
  *      output just sits at silence.
  *
- * Mono only. Volume, pause/resume and stereo are intentionally left out for now.
  */
 #ifndef AUDIO_PWM_H
 #define AUDIO_PWM_H
@@ -22,7 +21,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/* CHANGE ME: GPIO wired to the RC filter input. Any GPIO works. */
 #ifndef AUDIO_PWM_GPIO
 #define AUDIO_PWM_GPIO 14
 #endif
